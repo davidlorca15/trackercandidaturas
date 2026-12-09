@@ -1,166 +1,337 @@
 package com.example.tracker.data;
 
+import com.example.tracker.model.Empresa;
 import com.example.tracker.model.Oferta;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityTransaction;
+import jakarta.persistence.TypedQuery;
 
-import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.sql.Types;
 import java.time.LocalDate;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
- * Acceso a la tabla OFERTA de MySQL. Todas las consultas devuelven el nombre de
- * la empresa mediante un JOIN con EMPRESA para construir el modelo de dominio.
+ * Acceso a la entidad {@link Oferta} mediante Hibernate ({@link EntityManager})
+ * y consultas HQL para operaciones CRUD, filtros y estadísticas.
  */
 public class OfertaRepositorio {
 
-    private static final String SELECT_BASE = """
-            SELECT o.id, o.titulo, e.nombre AS empresa, o.estado,
-                   o.fechaPostulacion, o.enlace, o.notas
-            FROM OFERTA o
-            JOIN EMPRESA e ON e.id = o.id_empresa
-            """;
+    private final EmpresaRepositorio empresaRepositorio = new EmpresaRepositorio();
 
-    private final EmpresaRepositorio empresas = new EmpresaRepositorio();
+    /**
+     * Inserta una oferta utilizando un {@link EntityManager} ya abierto (útil para
+     * operaciones por lotes o transacciones compartidas como la importación CSV).
+     *
+     * @param em               gestor de persistencia activo
+     * @param empresa          entidad {@link Empresa} asociada
+     * @param titulo           título del puesto
+     * @param estado           estado de la candidatura
+     * @param fechaPostulacion fecha de postulación
+     * @param enlace           URL de la oferta
+     * @return entidad {@link Oferta} persistida con su ID asignado
+     */
+    public Oferta insertar(EntityManager em, Empresa empresa, String titulo, String estado,
+                           LocalDate fechaPostulacion, String enlace) {
+        validarCamposBase(titulo, estado, fechaPostulacion);
 
-    public List<Oferta> listar(String estado, String empresa) throws SQLException {
-        StringBuilder sql = new StringBuilder(SELECT_BASE);
-        List<String> parametros = new ArrayList<>();
+        Oferta oferta = new Oferta();
+        oferta.setTitulo(titulo.trim());
+        oferta.setEmpresa(empresa);
+        oferta.setEstado(estado.trim());
+        oferta.setFechaPostulacion(fechaPostulacion);
+        oferta.setEnlace(enlace == null ? "" : enlace.trim());
+        oferta.setDescripcion("");
+        oferta.setSalario(0.0);
 
-        boolean hayEstado = estado != null && !estado.isBlank();
-        boolean hayEmpresa = empresa != null && !empresa.isBlank();
+        em.persist(oferta);
+        return oferta;
+    }
 
-        if (hayEstado) {
-            sql.append(" WHERE LOWER(o.estado) = LOWER(?)");
-            parametros.add(estado);
-        }
-        if (hayEmpresa) {
-            sql.append(hayEstado ? " AND " : " WHERE ");
-            sql.append("LOWER(e.nombre) = LOWER(?)");
-            parametros.add(empresa);
-        }
-        sql.append(" ORDER BY o.id");
+    /**
+     * Crea y persiste una nueva oferta en una transacción propia, buscando o creando
+     * la empresa indicada por nombre.
+     *
+     * @param titulo           título del puesto
+     * @param nombreEmpresa    nombre de la empresa
+     * @param estado           estado de la candidatura
+     * @param fechaPostulacion fecha de postulación
+     * @param enlace           URL de la oferta
+     * @return identificador ({@code id}) generado para la oferta
+     */
+    public long anadir(String titulo, String nombreEmpresa, String estado,
+                       LocalDate fechaPostulacion, String enlace) {
+        validarCamposBase(titulo, estado, fechaPostulacion);
 
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
-            for (int i = 0; i < parametros.size(); i++) {
-                ps.setString(i + 1, parametros.get(i));
+        EntityManager em = HibernateUtil.getEntityManager();
+        EntityTransaction tx = em.getTransaction();
+        try {
+            tx.begin();
+            Empresa empresa = empresaRepositorio.obtenerOCrear(em, nombreEmpresa, fechaPostulacion);
+            Oferta oferta = insertar(em, empresa, titulo, estado, fechaPostulacion, enlace);
+            tx.commit();
+            return oferta.getId();
+        } catch (Exception e) {
+            if (tx.isActive()) {
+                tx.rollback();
             }
-            List<Oferta> ofertas = new ArrayList<>();
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    ofertas.add(mapear(rs));
-                }
-            }
-            return ofertas;
+            throw e;
+        } finally {
+            em.close();
         }
     }
 
-    public Optional<Oferta> buscarPorId(long id) throws SQLException {
-        String sql = SELECT_BASE + " WHERE o.id = ?";
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, id);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(mapear(rs)) : Optional.empty();
+    /**
+     * Lista ofertas filtrando opcionalmente por estado y/o nombre de empresa.
+     *
+     * @param estado  estado a filtrar (opcional)
+     * @param empresa texto de búsqueda para el nombre de empresa (opcional)
+     * @return lista de {@link Oferta} ordenada por fecha descendente
+     */
+    public List<Oferta> listar(String estado, String empresa) {
+        EntityManager em = HibernateUtil.getEntityManager();
+        try {
+            StringBuilder hql = new StringBuilder("""
+                    SELECT DISTINCT o FROM Oferta o
+                    JOIN FETCH o.empresa e
+                    LEFT JOIN FETCH o.notas
+                    LEFT JOIN FETCH o.entrevistas
+                    WHERE 1=1
+                    """);
+
+            boolean tieneEstado = estado != null && !estado.isBlank();
+            boolean tieneEmpresa = empresa != null && !empresa.isBlank();
+
+            if (tieneEstado) {
+                hql.append(" AND LOWER(o.estado) = LOWER(:estado)");
             }
-        }
-    }
-
-    /** Crea la empresa si hace falta y la oferta en una única transacción. */
-    public long anadir(String titulo, String empresa, String estado,
-                       LocalDate fecha, String enlace, String notas) throws SQLException {
-        validar(titulo, estado, enlace);
-
-        try (Connection conn = ConexionBD.getConnection()) {
-            conn.setAutoCommit(false);
-            try {
-                long idEmpresa = empresas.obtenerOCrear(conn, empresa, fecha);
-                long idOferta = insertar(conn, idEmpresa, titulo, estado, fecha, enlace, notas);
-                conn.commit();
-                return idOferta;
-            } catch (Exception e) {
-                conn.rollback();
-                throw e;
-            } finally {
-                conn.setAutoCommit(true);
+            if (tieneEmpresa) {
+                hql.append(" AND LOWER(e.nombre) LIKE LOWER(:empresa)");
             }
-        }
-    }
+            hql.append(" ORDER BY o.fechaPostulacion DESC, o.id DESC");
 
-    /** Inserta una oferta usando una conexión ya abierta (la usa el importador CSV). */
-    public long insertar(Connection conn, long idEmpresa, String titulo, String estado,
-                         LocalDate fecha, String enlace, String notas) throws SQLException {
-        validar(titulo, estado, enlace);
-
-        String sql = """
-                INSERT INTO OFERTA (id_empresa, titulo, descripcion, estado, fechaPostulacion, enlace, salario, notas)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """;
-        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setLong(1, idEmpresa);
-            ps.setString(2, titulo);
-            ps.setString(3, "");
-            ps.setString(4, estado);
-            ps.setDate(5, Date.valueOf(fecha));
-            ps.setString(6, enlace);
-            ps.setNull(7, Types.DECIMAL);
-            ps.setString(8, notas);
-            ps.executeUpdate();
-
-            try (ResultSet keys = ps.getGeneratedKeys()) {
-                if (keys.next()) {
-                    return keys.getLong(1);
-                }
+            TypedQuery<Oferta> query = em.createQuery(hql.toString(), Oferta.class);
+            if (tieneEstado) {
+                query.setParameter("estado", estado.trim());
             }
-        }
+            if (tieneEmpresa) {
+                query.setParameter("empresa", "%" + empresa.trim() + "%");
+            }
 
-        throw new SQLException("No se pudo insertar la oferta: " + titulo);
-    }
-
-    public boolean borrar(long id) throws SQLException {
-        String sql = "DELETE FROM OFERTA WHERE id = ?";
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, id);
-            return ps.executeUpdate() > 0;
+            return query.getResultList();
+        } finally {
+            em.close();
         }
     }
 
-    /** Evita errores de la BD por campos más largos que las columnas VARCHAR. */
-    public static void validar(String titulo, String estado, String enlace) {
-        if (titulo == null || titulo.isBlank()) {
-            throw new IllegalArgumentException("El título no puede estar vacío");
+    /**
+     * Busca una oferta por su identificador cargando empresa, entrevistas y notas.
+     *
+     * @param id identificador de la oferta
+     * @return {@link Optional} con la oferta si existe
+     */
+    public Optional<Oferta> buscarPorId(long id) {
+        EntityManager em = HibernateUtil.getEntityManager();
+        try {
+            List<Oferta> resultados = em.createQuery("""
+                    SELECT o FROM Oferta o
+                    JOIN FETCH o.empresa
+                    LEFT JOIN FETCH o.entrevistas
+                    LEFT JOIN FETCH o.notas
+                    WHERE o.id = :id
+                    """, Oferta.class)
+                    .setParameter("id", id)
+                    .getResultList();
+            return resultados.isEmpty() ? Optional.empty() : Optional.of(resultados.get(0));
+        } finally {
+            em.close();
         }
-        if (titulo.length() > 150) {
-            throw new IllegalArgumentException("El título supera los 150 caracteres permitidos");
-        }
-        if (estado == null || estado.isBlank()) {
+    }
+
+    /**
+     * Actualiza el estado de una oferta existente.
+     *
+     * @param id          identificador de la oferta
+     * @param nuevoEstado nuevo estado de la candidatura
+     * @return {@code true} si se actualizó, {@code false} si no existe el ID
+     */
+    public boolean actualizarEstado(long id, String nuevoEstado) {
+        if (nuevoEstado == null || nuevoEstado.isBlank()) {
             throw new IllegalArgumentException("El estado no puede estar vacío");
         }
-        if (estado.length() > 30) {
-            throw new IllegalArgumentException("El estado supera los 30 caracteres permitidos (VARCHAR(30))");
-        }
-        if (enlace != null && enlace.length() > 255) {
-            throw new IllegalArgumentException("El enlace supera los 255 caracteres permitidos");
+
+        EntityManager em = HibernateUtil.getEntityManager();
+        EntityTransaction tx = em.getTransaction();
+        try {
+            tx.begin();
+            Oferta oferta = em.find(Oferta.class, id);
+            if (oferta == null) {
+                tx.rollback();
+                return false;
+            }
+            oferta.setEstado(nuevoEstado.trim());
+            em.merge(oferta);
+            tx.commit();
+            return true;
+        } catch (Exception e) {
+            if (tx.isActive()) {
+                tx.rollback();
+            }
+            throw e;
+        } finally {
+            em.close();
         }
     }
 
-    private static Oferta mapear(ResultSet rs) throws SQLException {
-        return new Oferta(
-                rs.getLong("id"),
-                rs.getString("titulo"),
-                rs.getString("empresa"),
-                rs.getString("estado"),
-                rs.getDate("fechaPostulacion").toLocalDate(),
-                rs.getString("enlace"),
-                rs.getString("notas")
-        );
+    /**
+     * Elimina una oferta por su identificador.
+     *
+     * @param id identificador de la oferta
+     * @return {@code true} si existía y se eliminó, {@code false} en caso contrario
+     */
+    public boolean borrar(long id) {
+        EntityManager em = HibernateUtil.getEntityManager();
+        EntityTransaction tx = em.getTransaction();
+        try {
+            tx.begin();
+            Oferta oferta = em.find(Oferta.class, id);
+            if (oferta == null) {
+                tx.rollback();
+                return false;
+            }
+            em.remove(oferta);
+            tx.commit();
+            return true;
+        } catch (Exception e) {
+            if (tx.isActive()) {
+                tx.rollback();
+            }
+            throw e;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Estadística HQL: número de ofertas por empresa.
+     *
+     * @return mapa ordenado con nombre de empresa y cantidad de ofertas
+     */
+    public Map<String, Long> contarOfertasPorEmpresa() {
+        EntityManager em = HibernateUtil.getEntityManager();
+        try {
+            List<Object[]> filas = em.createQuery("""
+                    SELECT e.nombre, COUNT(o.id)
+                    FROM Oferta o
+                    JOIN o.empresa e
+                    GROUP BY e.id, e.nombre
+                    ORDER BY COUNT(o.id) DESC, e.nombre ASC
+                    """, Object[].class)
+                    .getResultList();
+
+            Map<String, Long> resultado = new LinkedHashMap<>();
+            for (Object[] fila : filas) {
+                resultado.put((String) fila[0], ((Number) fila[1]).longValue());
+            }
+            return resultado;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Estadística HQL: conteo de ofertas por estado.
+     *
+     * @return mapa con cada estado y su número de ofertas
+     */
+    public Map<String, Long> contarOfertasPorEstado() {
+        EntityManager em = HibernateUtil.getEntityManager();
+        try {
+            List<Object[]> filas = em.createQuery("""
+                    SELECT o.estado, COUNT(o.id)
+                    FROM Oferta o
+                    GROUP BY o.estado
+                    ORDER BY o.estado ASC
+                    """, Object[].class)
+                    .getResultList();
+
+            Map<String, Long> resultado = new LinkedHashMap<>();
+            for (Object[] fila : filas) {
+                resultado.put((String) fila[0], ((Number) fila[1]).longValue());
+            }
+            return resultado;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Calcula el porcentaje de éxito (aceptadas / totales * 100).
+     *
+     * @return porcentaje entre 0.0 y 100.0
+     */
+    public double calcularPorcentajeExito() {
+        EntityManager em = HibernateUtil.getEntityManager();
+        try {
+            Long total = em.createQuery("SELECT COUNT(o.id) FROM Oferta o", Long.class)
+                    .getSingleResult();
+            if (total == null || total == 0) {
+                return 0.0;
+            }
+            Long aceptadas = em.createQuery(
+                            "SELECT COUNT(o.id) FROM Oferta o WHERE LOWER(o.estado) = 'aceptado'",
+                            Long.class
+                    )
+                    .getSingleResult();
+            return (aceptadas * 100.0) / total;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Estadística HQL: ofertas agrupadas por año y mes de postulación (formato {@code YYYY-MM}).
+     *
+     * @return mapa ordenado cronológicamente con clave {@code YYYY-MM} y cantidad de ofertas
+     */
+    public Map<String, Long> contarOfertasPorMes() {
+        EntityManager em = HibernateUtil.getEntityManager();
+        try {
+            List<Object[]> filas = em.createQuery("""
+                    SELECT FUNCTION('YEAR', o.fechaPostulacion),
+                           FUNCTION('MONTH', o.fechaPostulacion),
+                           COUNT(o.id)
+                    FROM Oferta o
+                    WHERE o.fechaPostulacion IS NOT NULL
+                    GROUP BY FUNCTION('YEAR', o.fechaPostulacion), FUNCTION('MONTH', o.fechaPostulacion)
+                    ORDER BY FUNCTION('YEAR', o.fechaPostulacion) ASC, FUNCTION('MONTH', o.fechaPostulacion) ASC
+                    """, Object[].class)
+                    .getResultList();
+
+            Map<String, Long> resultado = new LinkedHashMap<>();
+            for (Object[] fila : filas) {
+                int anio = ((Number) fila[0]).intValue();
+                int mes = ((Number) fila[1]).intValue();
+                long cantidad = ((Number) fila[2]).longValue();
+                String clave = String.format("%04d-%02d", anio, mes);
+                resultado.put(clave, cantidad);
+            }
+            return resultado;
+        } finally {
+            em.close();
+        }
+    }
+
+    private static void validarCamposBase(String titulo, String estado, LocalDate fechaPostulacion) {
+        if (titulo == null || titulo.isBlank()) {
+            throw new IllegalArgumentException("El título de la oferta no puede estar vacío");
+        }
+        if (estado == null || estado.isBlank()) {
+            throw new IllegalArgumentException("El estado de la oferta no puede estar vacío");
+        }
+        if (fechaPostulacion == null) {
+            throw new IllegalArgumentException("La fecha de postulación es obligatoria");
+        }
     }
 }
