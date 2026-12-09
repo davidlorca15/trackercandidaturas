@@ -1,13 +1,16 @@
 package com.example.tracker.business;
 
-import com.example.tracker.data.ConexionBD;
 import com.example.tracker.data.EmpresaRepositorio;
+import com.example.tracker.data.HibernateUtil;
 import com.example.tracker.data.OfertaRepositorio;
+import com.example.tracker.model.Empresa;
+import com.example.tracker.model.Oferta;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityTransaction;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -51,39 +54,42 @@ public class ImportadorCsv {
         List<String> lineas = Files.readAllLines(rutaCsv, StandardCharsets.UTF_8);
         int insertadas = 0;
 
-        try (Connection conn = ConexionBD.getConnection()) {
-            conn.setAutoCommit(false);
-            try {
-                for (int i = 1; i < lineas.size(); i++) {
-                    String linea = lineas.get(i).trim();
-                    if (linea.isEmpty()) {
-                        continue;
-                    }
-
-                    String[] cols = linea.split(";", -1);
-                    if (cols.length < 7) {
-                        throw new IllegalArgumentException("Línea " + (i + 1) + " con formato inválido: " + linea);
-                    }
-
-                    String titulo = cols[1].trim();
-                    String nombreEmpresa = cols[2].trim();
-                    String estado = cols[3].trim();
-                    LocalDate fechaPostulacion = LocalDate.parse(cols[4].trim(), FORMATO_FECHA);
-                    String enlace = cols[5].trim();
-                    String notas = cols[6].trim();
-
-                    long idEmpresa = empresas.obtenerOCrear(conn, nombreEmpresa, fechaPostulacion);
-                    ofertas.insertar(conn, idEmpresa, titulo, estado, fechaPostulacion, enlace, notas);
-                    insertadas++;
+        EntityManager em = HibernateUtil.getEntityManager();
+        EntityTransaction tx = em.getTransaction();
+        try {
+            tx.begin();
+            for (int i = 1; i < lineas.size(); i++) {
+                String linea = lineas.get(i).trim();
+                if (linea.isEmpty()) {
+                    continue;
                 }
 
-                conn.commit();
-            } catch (Exception e) {
-                conn.rollback();
-                throw e;
-            } finally {
-                conn.setAutoCommit(true);
+                String[] cols = linea.split(";", -1);
+                if (cols.length < 7) {
+                    throw new IllegalArgumentException("Línea " + (i + 1) + " con formato inválido: " + linea);
+                }
+
+                String titulo = cols[1].trim();
+                String nombreEmpresa = cols[2].trim();
+                String estado = cols[3].trim();
+                LocalDate fechaPostulacion = LocalDate.parse(cols[4].trim(), FORMATO_FECHA);
+                String enlace = cols[5].trim();
+                String notas = cols[6].trim();
+
+                Empresa empresa = empresas.obtenerOCrear(em, nombreEmpresa, fechaPostulacion);
+                Oferta oferta = ofertas.insertar(em, empresa, titulo, estado, fechaPostulacion, enlace);
+                oferta.setDescripcion(notas);
+                insertadas++;
             }
+
+            tx.commit();
+        } catch (Exception e) {
+            if (tx.isActive()) {
+                tx.rollback();
+            }
+            throw e;
+        } finally {
+            em.close();
         }
 
         return insertadas;
