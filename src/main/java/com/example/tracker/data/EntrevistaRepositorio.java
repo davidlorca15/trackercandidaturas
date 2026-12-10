@@ -11,6 +11,8 @@ import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import com.example.tracker.model.Empresa;
+import com.example.tracker.model.Oferta;
 
 /**
  * Acceso a la tabla ENTREVISTA. La consulta une OFERTA y EMPRESA para mostrar
@@ -97,13 +99,20 @@ public class EntrevistaRepositorio {
     }
 
     private static Entrevista mapear(ResultSet rs) throws SQLException {
-        return new Entrevista(
-                rs.getLong("id"),
-                rs.getString("titulo"),
-                rs.getString("empresa"),
-                rs.getDate("fecha").toLocalDate(),
-                rs.getString("tipo"),
-                rs.getString("notas"),
-                rs.getString("resultado"));
+        Empresa empresa = new Empresa();
+        empresa.setNombre(rs.getString("empresa"));
+
+        Oferta oferta = new Oferta();
+        oferta.setTitulo(rs.getString("titulo"));
+        oferta.setEmpresa(empresa);
+
+        Entrevista entrevista = new Entrevista();
+        entrevista.setId(rs.getLong("id"));
+        entrevista.setOferta(oferta);
+        entrevista.setFecha(rs.getDate("fecha").toLocalDate());
+        entrevista.setTipo(rs.getString("tipo"));
+        entrevista.setNotas(rs.getString("notas"));
+        entrevista.setResultado(rs.getString("resultado"));
+        return entrevista;
     }
 }

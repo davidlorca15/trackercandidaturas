@@ -95,8 +95,6 @@ public class OfertaRepositorio {
             StringBuilder hql = new StringBuilder("""
                     SELECT DISTINCT o FROM Oferta o
                     JOIN FETCH o.empresa e
-                    LEFT JOIN FETCH o.notas
-                    LEFT JOIN FETCH o.entrevistas
                     WHERE 1=1
                     """);
 

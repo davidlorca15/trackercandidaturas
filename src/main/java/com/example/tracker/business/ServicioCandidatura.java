@@ -56,7 +56,7 @@ public class ServicioCandidatura {
     public void añadir(String titulo, String empresa, String estado, String fechaStr) {
         try {
             LocalDate fecha = LocalDate.parse(fechaStr, DATE_FORMATTER);
-            long id = repository.anadir(titulo, empresa, estado, fecha, "", "");
+            long id = repository.anadir(titulo, empresa, estado, fecha, "");
             System.out.println("Candidatura añadida con éxito con ID: " + id);
         } catch (Exception e) {
             System.out.println("Error al añadir: " + e.getMessage());

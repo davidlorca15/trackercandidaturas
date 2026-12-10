@@ -2,6 +2,7 @@ package com.example.tracker.ui;
 
 import com.example.tracker.business.ImportadorCsv;
 import com.example.tracker.data.OfertaRepositorio;
+import com.example.tracker.model.Empresa;
 import com.example.tracker.model.Oferta;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -79,7 +80,7 @@ public class CandidaturasController {
     private void initialize() {
         colId.setCellValueFactory(new PropertyValueFactory<>("id"));
         colPuesto.setCellValueFactory(new PropertyValueFactory<>("titulo"));
-        colEmpresa.setCellValueFactory(new PropertyValueFactory<>("empresa"));
+        colEmpresa.setCellValueFactory(new PropertyValueFactory<>("empresaNombre"));
         colFecha.setCellValueFactory(new PropertyValueFactory<>("fechaPostulacion"));
         colEstado.setCellValueFactory(new PropertyValueFactory<>("estado"));
         colAcciones.setCellFactory(columna -> new TableCell<>() {
@@ -141,7 +142,7 @@ public class CandidaturasController {
         String texto = txtBuscar.getText() == null ? "" : txtBuscar.getText().trim().toLowerCase(Locale.ROOT);
         filtradas.setPredicate(oferta -> texto.isEmpty()
                 || contiene(oferta.getTitulo(), texto)
-                || contiene(oferta.getEmpresa(), texto));
+                || contiene(oferta.getEmpresaNombre(), texto));
     }
 
     private static boolean contiene(String valor, String texto) {
@@ -228,8 +229,9 @@ public class CandidaturasController {
 
         dialogo.setResultConverter(boton -> {
             if (boton == ButtonType.OK && !txtTitulo.getText().isBlank() && !txtEmpresa.getText().isBlank()) {
-                return new Oferta(0, txtTitulo.getText().trim(), txtEmpresa.getText().trim(),
-                        cmbNuevoEstado.getValue(), dpFecha.getValue(), "", "");
+                Empresa empresa = new Empresa(txtEmpresa.getText().trim(), "", "", dpFecha.getValue());
+                return new Oferta(txtTitulo.getText().trim(), empresa, cmbNuevoEstado.getValue(),
+                        dpFecha.getValue(), "", "", 0.0);
             }
             return null;
         });
@@ -237,8 +239,8 @@ public class CandidaturasController {
         dialogo.showAndWait().ifPresent(oferta -> ejecutar(new Task<Long>() {
             @Override
             protected Long call() throws Exception {
-                return repositorio.anadir(oferta.getTitulo(), oferta.getEmpresa(), oferta.getEstado(),
-                        oferta.getFechaPostulacion(), "", "");
+                return repositorio.anadir(oferta.getTitulo(), oferta.getEmpresaNombre(), oferta.getEstado(),
+                        oferta.getFechaPostulacion(), "");
             }
 
             @Override

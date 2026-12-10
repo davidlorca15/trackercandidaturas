@@ -1,5 +1,6 @@
 package com.example.tracker.data;
 
+import com.example.tracker.model.Empresa;
 import com.example.tracker.model.Oferta;
 import java.io.*;
 import java.nio.file.*;
@@ -13,7 +14,7 @@ import java.util.List;
  * Clase encargada de gestionar la persistencia de las candidaturas utilizando un archivo CSV.
  * Se encarga de leer y escribir la información de las ofertas de empleo en el almacenamiento local.
  *
- * @author David Lorca
+ * @author David Lorca y Rodrigo Franco
  * @version 1.0
  */
 
@@ -42,10 +43,17 @@ public class ArchivoCandidatura {
             for (int i = 1; i < lineas.size(); i++) {
                 String[] partes = lineas.get(i).split(SEPARATOR, -1);
                 if (partes.length >= 7) {
-                    Oferta oferta = new Oferta(
-                            Long.parseLong(partes[0]), partes[1], partes[2], partes[3],
-                            LocalDate.parse(partes[4], DATE_FORMATTER), partes[5], partes[6]
-                    );
+                    Empresa empresa = new Empresa();
+                    empresa.setNombre(partes[2]);
+
+                    Oferta oferta = new Oferta();
+                    oferta.setId(Long.parseLong(partes[0]));
+                    oferta.setTitulo(partes[1]);
+                    oferta.setEmpresa(empresa);
+                    oferta.setEstado(partes[3]);
+                    oferta.setFechaPostulacion(LocalDate.parse(partes[4], DATE_FORMATTER));
+                    oferta.setEnlace(partes[5]);
+                    oferta.setDescripcion(partes[6]);
                     ofertas.add(oferta);
                 }
             }
@@ -67,9 +75,12 @@ public class ArchivoCandidatura {
             writer.println("id;titulo;empresa;estado;fechaPostulacion;enlace;notas");
             for (Oferta o : ofertas) {
                 writer.printf("%d;%s;%s;%s;%s;%s;%s%n",
-                        o.getId(), o.getTitulo(), o.getEmpresa(), o.getEstado(),
+                        o.getId(), o.getTitulo(),
+                        o.getEmpresa() != null ? o.getEmpresa().getNombre() : "",
+                        o.getEstado(),
                         o.getFechaPostulacion().format(DATE_FORMATTER),
-                        o.getEnlace(), o.getNotas());
+                        o.getEnlace() != null ? o.getEnlace() : "",
+                        o.getDescripcion() != null ? o.getDescripcion() : "");
             }
         } catch (IOException e) {
             System.err.println("Error al guardar en el archivo: " + e.getMessage());
