@@ -76,6 +76,10 @@ public class Oferta {
     public Empresa getEmpresa() { return empresa; }
     public void setEmpresa(Empresa empresa) { this.empresa = empresa; }
 
+    public String getEmpresaNombre() {
+        return empresa != null ? empresa.getNombre() : "";
+    }
+
     public String getEstado() { return estado; }
     public void setEstado(String estado) { this.estado = estado; }
 
