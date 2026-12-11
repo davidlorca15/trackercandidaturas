@@ -6,6 +6,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityTransaction;
 import jakarta.persistence.TypedQuery;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,7 +44,7 @@ public class OfertaRepositorio {
         oferta.setFechaPostulacion(fechaPostulacion);
         oferta.setEnlace(enlace == null ? "" : enlace.trim());
         oferta.setDescripcion("");
-        oferta.setSalario(0.0);
+        oferta.setSalario(BigDecimal.ZERO);
 
         em.persist(oferta);
         return oferta;
@@ -265,27 +266,51 @@ public class OfertaRepositorio {
     }
 
     /**
+     * Resumen agregado de candidaturas: total y aceptadas.
+     *
+     * @param total     total de candidaturas
+     * @param aceptadas candidaturas en estado aceptado
+     */
+    public record ResumenOfertas(long total, long aceptadas) {
+
+        /**
+         * @return porcentaje de éxito entre 0.0 y 100.0
+         */
+        public double porcentajeExito() {
+            return total == 0 ? 0.0 : (aceptadas * 100.0) / total;
+        }
+    }
+
+    /**
+     * Obtiene el total de candidaturas y las aceptadas en una sola consulta.
+     *
+     * @return resumen de candidaturas
+     */
+    public ResumenOfertas obtenerResumen() {
+        EntityManager em = HibernateUtil.getEntityManager();
+        try {
+            Object[] fila = em.createQuery("""
+                    SELECT COUNT(o.id),
+                           SUM(CASE WHEN LOWER(o.estado) = 'aceptado' THEN 1 ELSE 0 END)
+                    FROM Oferta o
+                    """, Object[].class)
+                    .getSingleResult();
+
+            long total = ((Number) fila[0]).longValue();
+            long aceptadas = fila[1] == null ? 0L : ((Number) fila[1]).longValue();
+            return new ResumenOfertas(total, aceptadas);
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
      * Calcula el porcentaje de éxito (aceptadas / totales * 100).
      *
      * @return porcentaje entre 0.0 y 100.0
      */
     public double calcularPorcentajeExito() {
-        EntityManager em = HibernateUtil.getEntityManager();
-        try {
-            Long total = em.createQuery("SELECT COUNT(o.id) FROM Oferta o", Long.class)
-                    .getSingleResult();
-            if (total == null || total == 0) {
-                return 0.0;
-            }
-            Long aceptadas = em.createQuery(
-                            "SELECT COUNT(o.id) FROM Oferta o WHERE LOWER(o.estado) = 'aceptado'",
-                            Long.class
-                    )
-                    .getSingleResult();
-            return (aceptadas * 100.0) / total;
-        } finally {
-            em.close();
-        }
+        return obtenerResumen().porcentajeExito();
     }
 
     /**
@@ -297,13 +322,13 @@ public class OfertaRepositorio {
         EntityManager em = HibernateUtil.getEntityManager();
         try {
             List<Object[]> filas = em.createQuery("""
-                    SELECT FUNCTION('YEAR', o.fechaPostulacion),
-                           FUNCTION('MONTH', o.fechaPostulacion),
+                    SELECT EXTRACT(YEAR FROM o.fechaPostulacion),
+                           EXTRACT(MONTH FROM o.fechaPostulacion),
                            COUNT(o.id)
                     FROM Oferta o
                     WHERE o.fechaPostulacion IS NOT NULL
-                    GROUP BY FUNCTION('YEAR', o.fechaPostulacion), FUNCTION('MONTH', o.fechaPostulacion)
-                    ORDER BY FUNCTION('YEAR', o.fechaPostulacion) ASC, FUNCTION('MONTH', o.fechaPostulacion) ASC
+                    GROUP BY EXTRACT(YEAR FROM o.fechaPostulacion), EXTRACT(MONTH FROM o.fechaPostulacion)
+                    ORDER BY EXTRACT(YEAR FROM o.fechaPostulacion) ASC, EXTRACT(MONTH FROM o.fechaPostulacion) ASC
                     """, Object[].class)
                     .getResultList();
 

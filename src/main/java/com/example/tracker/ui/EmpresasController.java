@@ -187,13 +187,13 @@ public class EmpresasController {
         Throwable causa = error.getCause() == null ? error : error.getCause();
         new Alert(Alert.AlertType.ERROR,
                 mensaje + "\n\n" + causa.getMessage()
-                        + "\n\nComprueba que MySQL esté arrancado y los datos de config.properties.",
+                        + "\n\nComprueba la conexión con PostgreSQL/Supabase y los datos de config.properties.",
                 ButtonType.OK).show();
     }
 
     @FXML
     private void onNavInicio() {
-        irA("/com/example/tracker/candidaturas.fxml");
+        irA("/com/example/tracker/inicio.fxml");
     }
 
     @FXML
@@ -212,6 +212,7 @@ public class EmpresasController {
 
     @FXML
     private void onNavEstadisticas() {
+        irA("/com/example/tracker/estadisticas.fxml");
     }
 
     @FXML

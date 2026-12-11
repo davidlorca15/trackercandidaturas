@@ -10,16 +10,16 @@ import java.io.IOException;
 
 /**
  * Punto de entrada de la interfaz gráfica JavaFX.
- * Carga la pantalla de candidaturas diseñada con Scene Builder.
+ * Carga la pantalla de inicio diseñada con Scene Builder.
  * EL inicio de la v1.0 sigue en "Main".
  */
 public class MainGui extends Application {
 
-    private static final String VISTA_CANDIDATURAS = "/com/example/tracker/candidaturas.fxml";
+    private static final String VISTA_INICIO = "/com/example/tracker/inicio.fxml";
 
     @Override
     public void start(Stage stage) throws IOException {
-        FXMLLoader loader = new FXMLLoader(getClass().getResource(VISTA_CANDIDATURAS));
+        FXMLLoader loader = new FXMLLoader(getClass().getResource(VISTA_INICIO));
         Parent raiz = loader.load();
 
         stage.setTitle("Candia");

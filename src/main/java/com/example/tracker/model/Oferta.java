@@ -12,6 +12,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -44,8 +45,8 @@ public class Oferta {
     @Column(columnDefinition = "TEXT")
     private String descripcion;
 
-    @Column
-    private double salario;
+    @Column(precision = 10, scale = 2)
+    private BigDecimal salario;
 
     @OneToMany(mappedBy = "oferta", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<Entrevista> entrevistas = new ArrayList<>();
@@ -57,7 +58,7 @@ public class Oferta {
     }
 
     public Oferta(String titulo, Empresa empresa, String estado, LocalDate fechaPostulacion,
-                  String enlace, String descripcion, double salario) {
+                  String enlace, String descripcion, BigDecimal salario) {
         this.titulo = titulo;
         this.empresa = empresa;
         this.estado = estado;
@@ -92,8 +93,8 @@ public class Oferta {
     public String getDescripcion() { return descripcion; }
     public void setDescripcion(String descripcion) { this.descripcion = descripcion; }
 
-    public double getSalario() { return salario; }
-    public void setSalario(double salario) { this.salario = salario; }
+    public BigDecimal getSalario() { return salario; }
+    public void setSalario(BigDecimal salario) { this.salario = salario; }
 
     public List<Entrevista> getEntrevistas() { return entrevistas; }
     public void setEntrevistas(List<Entrevista> entrevistas) { this.entrevistas = entrevistas; }

@@ -137,6 +137,21 @@ public class EmpresaRepositorio {
     }
 
     /**
+     * Cuenta el número total de empresas.
+     *
+     * @return total de empresas registradas
+     */
+    public long contar() {
+        EntityManager em = HibernateUtil.getEntityManager();
+        try {
+            return em.createQuery("SELECT COUNT(e.id) FROM Empresa e", Long.class)
+                    .getSingleResult();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
      * Valida que el nombre de la empresa no sea nulo, no esté en blanco y no supere
      * los 150 caracteres.
      *

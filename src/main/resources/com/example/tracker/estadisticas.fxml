@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.image.Image?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns:fx="http://javafx.com/fxml" xmlns="http://javafx.com/javafx"
+            fx:controller="com.example.tracker.ui.EstadisticasController"
+            stylesheets="@candia.css" styleClass="root">
+
+    <left>
+        <VBox fx:id="sidebar" styleClass="sidebar" prefWidth="240" spacing="4">
+            <padding><Insets top="24" right="16" bottom="24" left="16"/></padding>
+
+            <HBox spacing="10" styleClass="brand" alignment="CENTER_LEFT">
+                <padding><Insets bottom="24"/></padding>
+                <ImageView fitWidth="28" preserveRatio="true">
+                    <image><Image url="@images/logo_blanco.png"/></image>
+                </ImageView>
+                <VBox>
+                    <Label text="Candia" styleClass="brand-nombre"/>
+                    <Label text="SEGUIMIENTO PROFESIONAL" styleClass="brand-tagline"/>
+                </VBox>
+            </HBox>
+
+            <Button text="Inicio" maxWidth="Infinity" styleClass="nav-item" onAction="#onNavInicio"/>
+            <Button text="Candidaturas" maxWidth="Infinity" styleClass="nav-item" onAction="#onNavCandidaturas"/>
+            <Button text="Empresas" maxWidth="Infinity" styleClass="nav-item" onAction="#onNavEmpresas"/>
+            <Button text="Entrevistas" maxWidth="Infinity" styleClass="nav-item" onAction="#onNavEntrevistas"/>
+            <Button text="Estadísticas" maxWidth="Infinity" styleClass="nav-item nav-activo" onAction="#onNavEstadisticas"/>
+
+            <VBox VBox.vgrow="ALWAYS"/>
+            <Button text="Ajustes" maxWidth="Infinity" styleClass="nav-item" onAction="#onNavAjustes"/>
+        </VBox>
+    </left>
+
+    <center>
+        <VBox styleClass="contenido" spacing="24">
+            <padding><Insets top="32" right="32" bottom="32" left="32"/></padding>
+
+            <!-- Cabecera -->
+            <HBox alignment="CENTER_LEFT" spacing="16">
+                <VBox spacing="4" HBox.hgrow="ALWAYS">
+                    <Label text="Estadísticas" styleClass="titulo-h1"/>
+                    <Label fx:id="lblSubtitulo" text="Análisis de tu búsqueda de empleo" styleClass="texto-secundario"/>
+                </VBox>
+                <Button text="Actualizar" styleClass="boton-secundario" onAction="#onActualizar"/>
+            </HBox>
+
+            <!-- Indicadores -->
+            <GridPane hgap="16" vgap="16">
+                <columnConstraints>
+                    <ColumnConstraints percentWidth="25"/>
+                    <ColumnConstraints percentWidth="25"/>
+                    <ColumnConstraints percentWidth="25"/>
+                    <ColumnConstraints percentWidth="25"/>
+                </columnConstraints>
+                <VBox styleClass="tarjeta-stat" GridPane.columnIndex="0" GridPane.rowIndex="0">
+                    <Label text="Candidaturas" styleClass="texto-pequeno"/>
+                    <Label fx:id="lblTotal" text="0" styleClass="valor-stat"/>
+                </VBox>
+                <VBox styleClass="tarjeta-stat" GridPane.columnIndex="1" GridPane.rowIndex="0">
+                    <Label text="Tasa de éxito" styleClass="texto-pequeno"/>
+                    <Label fx:id="lblTasaExito" text="0%" styleClass="valor-stat-acento"/>
+                </VBox>
+                <VBox styleClass="tarjeta-stat" GridPane.columnIndex="2" GridPane.rowIndex="0">
+                    <Label text="Empresas" styleClass="texto-pequeno"/>
+                    <Label fx:id="lblEmpresas" text="0" styleClass="valor-stat"/>
+                </VBox>
+                <VBox styleClass="tarjeta-stat" GridPane.columnIndex="3" GridPane.rowIndex="0">
+                    <Label text="Entrevistas" styleClass="texto-pequeno"/>
+                    <Label fx:id="lblEntrevistas" text="0" styleClass="valor-stat"/>
+                </VBox>
+            </GridPane>
+
+            <!-- Bloques de estadísticas -->
+            <HBox spacing="24" VBox.vgrow="ALWAYS">
+
+                <VBox styleClass="tarjeta" spacing="8" HBox.hgrow="ALWAYS">
+                    <Label text="Por estado" styleClass="titulo-h2"/>
+                    <VBox fx:id="boxPorEstado" spacing="2" VBox.vgrow="ALWAYS"/>
+                </VBox>
+
+                <VBox styleClass="tarjeta" spacing="8" HBox.hgrow="ALWAYS">
+                    <Label text="Por empresa" styleClass="titulo-h2"/>
+                    <VBox fx:id="boxPorEmpresa" spacing="2" VBox.vgrow="ALWAYS"/>
+                </VBox>
+
+                <VBox styleClass="tarjeta" spacing="8" HBox.hgrow="ALWAYS">
+                    <Label text="Por mes" styleClass="titulo-h2"/>
+                    <VBox fx:id="boxPorMes" spacing="2" VBox.vgrow="ALWAYS"/>
+                </VBox>
+
+            </HBox>
+        </VBox>
+    </center>
+</BorderPane>

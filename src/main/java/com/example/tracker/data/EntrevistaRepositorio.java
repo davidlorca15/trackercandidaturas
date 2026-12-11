@@ -1,79 +1,127 @@
 package com.example.tracker.data;
 
 import com.example.tracker.model.Entrevista;
-
-import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
-import com.example.tracker.model.Empresa;
 import com.example.tracker.model.Oferta;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityTransaction;
+
+import java.time.LocalDate;
+import java.util.List;
 
 /**
- * Acceso a la tabla ENTREVISTA. La consulta une OFERTA y EMPRESA para mostrar
- * la candidatura y la empresa de cada entrevista.
+ * Acceso a la entidad {@link Entrevista} mediante Hibernate.
+ * Reutiliza el pool de conexiones de {@link HibernateUtil} en lugar de abrir
+ * una conexión JDBC nueva en cada operación.
  */
 public class EntrevistaRepositorio {
 
-    private static final String SELECT_BASE = """
-            SELECT en.id, o.titulo, e.nombre AS empresa, en.fecha, en.tipo, en.notas, en.resultado
-            FROM ENTREVISTA en
-            JOIN OFERTA o ON o.id = en.id_oferta
-            JOIN EMPRESA e ON e.id = o.id_empresa
-            """;
-
-    public List<Entrevista> listar() throws SQLException {
-        String sql = SELECT_BASE + " ORDER BY en.fecha DESC, en.id DESC";
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            List<Entrevista> entrevistas = new ArrayList<>();
-            while (rs.next()) {
-                entrevistas.add(mapear(rs));
-            }
-            return entrevistas;
+    /**
+     * Lista todas las entrevistas con su oferta y empresa cargadas.
+     *
+     * @return entrevistas ordenadas por fecha descendente
+     */
+    public List<Entrevista> listar() {
+        EntityManager em = HibernateUtil.getEntityManager();
+        try {
+            return em.createQuery("""
+                    SELECT e FROM Entrevista e
+                    JOIN FETCH e.oferta o
+                    JOIN FETCH o.empresa
+                    ORDER BY e.fecha DESC, e.id DESC
+                    """, Entrevista.class)
+                    .getResultList();
+        } finally {
+            em.close();
         }
     }
 
-    /** Agenda una entrevista asociada a una candidatura (OFERTA) existente. */
+    /**
+     * Agenda una entrevista asociada a una candidatura existente.
+     *
+     * @param idOferta identificador de la oferta
+     * @param fecha    fecha de la entrevista
+     * @param tipo     fase o tipo de entrevista
+     * @param notas    notas opcionales
+     * @param resultado resultado de la entrevista
+     * @return identificador generado para la entrevista
+     */
     public long anadir(long idOferta, LocalDate fecha, String tipo,
-                       String notas, String resultado) throws SQLException {
+                       String notas, String resultado) {
         validar(idOferta, fecha, tipo, resultado);
 
-        String sql = """
-                INSERT INTO ENTREVISTA (id_oferta, fecha, tipo, notas, resultado)
-                VALUES (?, ?, ?, ?, ?)
-                """;
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setLong(1, idOferta);
-            ps.setDate(2, Date.valueOf(fecha));
-            ps.setString(3, tipo.trim());
-            ps.setString(4, notas == null ? "" : notas.trim());
-            ps.setString(5, resultado);
-            ps.executeUpdate();
+        EntityManager em = HibernateUtil.getEntityManager();
+        EntityTransaction tx = em.getTransaction();
+        try {
+            tx.begin();
 
-            try (ResultSet keys = ps.getGeneratedKeys()) {
-                if (keys.next()) {
-                    return keys.getLong(1);
-                }
+            Oferta oferta = em.find(Oferta.class, idOferta);
+            if (oferta == null) {
+                throw new IllegalArgumentException("No existe la candidatura con ID " + idOferta);
             }
-        }
 
-        throw new SQLException("No se pudo agendar la entrevista para la candidatura " + idOferta);
+            Entrevista entrevista = new Entrevista();
+            entrevista.setOferta(oferta);
+            entrevista.setFecha(fecha);
+            entrevista.setTipo(tipo.trim());
+            entrevista.setNotas(notas == null ? "" : notas.trim());
+            entrevista.setResultado(resultado.trim());
+
+            em.persist(entrevista);
+            tx.commit();
+            return entrevista.getId();
+        } catch (Exception e) {
+            if (tx.isActive()) {
+                tx.rollback();
+            }
+            throw e;
+        } finally {
+            em.close();
+        }
     }
 
-    public boolean borrar(long id) throws SQLException {
-        String sql = "DELETE FROM ENTREVISTA WHERE id = ?";
-        try (Connection conn = ConexionBD.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, id);
-            return ps.executeUpdate() > 0;
+    /**
+     * Elimina una entrevista por su identificador.
+     *
+     * @param id identificador de la entrevista
+     * @return {@code true} si se eliminó, {@code false} si no existía
+     */
+    public boolean borrar(long id) {
+        EntityManager em = HibernateUtil.getEntityManager();
+        EntityTransaction tx = em.getTransaction();
+        try {
+            tx.begin();
+
+            Entrevista entrevista = em.find(Entrevista.class, id);
+            if (entrevista == null) {
+                tx.rollback();
+                return false;
+            }
+
+            em.remove(entrevista);
+            tx.commit();
+            return true;
+        } catch (Exception e) {
+            if (tx.isActive()) {
+                tx.rollback();
+            }
+            throw e;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Cuenta el número total de entrevistas.
+     *
+     * @return total de entrevistas registradas
+     */
+    public long contar() {
+        EntityManager em = HibernateUtil.getEntityManager();
+        try {
+            return em.createQuery("SELECT COUNT(e.id) FROM Entrevista e", Long.class)
+                    .getSingleResult();
+        } finally {
+            em.close();
         }
     }
 
@@ -96,23 +144,5 @@ public class EntrevistaRepositorio {
         if (resultado.length() > 30) {
             throw new IllegalArgumentException("El resultado supera los 30 caracteres permitidos");
         }
-    }
-
-    private static Entrevista mapear(ResultSet rs) throws SQLException {
-        Empresa empresa = new Empresa();
-        empresa.setNombre(rs.getString("empresa"));
-
-        Oferta oferta = new Oferta();
-        oferta.setTitulo(rs.getString("titulo"));
-        oferta.setEmpresa(empresa);
-
-        Entrevista entrevista = new Entrevista();
-        entrevista.setId(rs.getLong("id"));
-        entrevista.setOferta(oferta);
-        entrevista.setFecha(rs.getDate("fecha").toLocalDate());
-        entrevista.setTipo(rs.getString("tipo"));
-        entrevista.setNotas(rs.getString("notas"));
-        entrevista.setResultado(rs.getString("resultado"));
-        return entrevista;
     }
 }

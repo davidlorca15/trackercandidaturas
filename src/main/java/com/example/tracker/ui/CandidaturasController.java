@@ -33,6 +33,7 @@ import javafx.stage.Stage;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
@@ -41,7 +42,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Controlador de la pantalla de candidaturas (candidaturas.fxml).
- * Conecta la vista con MySQL a través de {@link OfertaRepositorio}: carga la
+ * Conecta la vista con PostgreSQL/Supabase a través de {@link OfertaRepositorio}: carga la
  * tabla, aplica filtros, actualiza los indicadores y permite importar, añadir
  * y borrar candidaturas. Las consultas se ejecutan fuera del hilo de JavaFX.
  */
@@ -112,7 +113,7 @@ public class CandidaturasController {
         cargarOfertas();
     }
 
-    /** Trae las candidaturas de MySQL. "Todos" no envía filtro de estado. */
+    /** Trae las candidaturas de PostgreSQL/Supabase. "Todos" no envía filtro de estado. */
     private void cargarOfertas() {
         String estado = cmbEstado.getValue();
         String filtroEstado = (estado == null || "Todos".equals(estado)) ? null : estado;
@@ -186,7 +187,7 @@ public class CandidaturasController {
             @Override
             protected void succeeded() {
                 new Alert(Alert.AlertType.INFORMATION,
-                        "Importadas " + getValue() + " candidaturas en MySQL.", ButtonType.OK).show();
+                        "Importadas " + getValue() + " candidaturas en PostgreSQL/Supabase.", ButtonType.OK).show();
                 cargarOfertas();
             }
 
@@ -231,7 +232,7 @@ public class CandidaturasController {
             if (boton == ButtonType.OK && !txtTitulo.getText().isBlank() && !txtEmpresa.getText().isBlank()) {
                 Empresa empresa = new Empresa(txtEmpresa.getText().trim(), "", "", dpFecha.getValue());
                 return new Oferta(txtTitulo.getText().trim(), empresa, cmbNuevoEstado.getValue(),
-                        dpFecha.getValue(), "", "", 0.0);
+                        dpFecha.getValue(), "", "", BigDecimal.ZERO);
             }
             return null;
         });
@@ -283,7 +284,7 @@ public class CandidaturasController {
         Throwable causa = error.getCause() == null ? error : error.getCause();
         new Alert(Alert.AlertType.ERROR,
                 mensaje + "\n\n" + causa.getMessage()
-                        + "\n\nComprueba que MySQL esté arrancado y los datos de config.properties.",
+                        + "\n\nComprueba la conexión con PostgreSQL/Supabase y los datos de config.properties.",
                 ButtonType.OK).show();
     }
 
@@ -300,6 +301,7 @@ public class CandidaturasController {
 
     @FXML
     private void onNavInicio() {
+        irA("/com/example/tracker/inicio.fxml");
     }
 
     @FXML
@@ -318,6 +320,7 @@ public class CandidaturasController {
 
     @FXML
     private void onNavEstadisticas() {
+        irA("/com/example/tracker/estadisticas.fxml");
     }
 
     @FXML

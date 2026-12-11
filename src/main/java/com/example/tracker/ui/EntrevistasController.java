@@ -35,6 +35,7 @@ import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -67,8 +68,10 @@ public class EntrevistasController {
 
     @FXML
     private void initialize() {
-        colFecha.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getFecha().format(FORMATO_FECHA)));
-        colTipo.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getTipo()));
+        colFecha.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                c.getValue().getFecha() == null ? "" : c.getValue().getFecha().format(FORMATO_FECHA)));
+        colTipo.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                c.getValue().getTipo() == null ? "" : c.getValue().getTipo()));
         colEstado.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getResultado()));
         colCandidatura.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue()));
 
@@ -164,17 +167,23 @@ public class EntrevistasController {
     }
 
     private static String etiquetaEstado(String resultado) {
-        return switch (resultado) {
-            case "positivo" -> "Superada";
-            case "negativo" -> "No superada";
+        if (resultado == null) {
+            return "Pendiente";
+        }
+        return switch (resultado.trim().toLowerCase(Locale.ROOT)) {
+            case "aprobada", "aceptada", "aceptado", "positivo", "superada" -> "Superada";
+            case "rechazada", "negativo", "no superada" -> "No superada";
             default -> "Pendiente";
         };
     }
 
     private static String claseEstado(String resultado) {
-        return switch (resultado) {
-            case "positivo" -> "superada";
-            case "negativo" -> "no-superada";
+        if (resultado == null) {
+            return "pendiente";
+        }
+        return switch (resultado.trim().toLowerCase(Locale.ROOT)) {
+            case "aprobada", "aceptada", "aceptado", "positivo", "superada" -> "superada";
+            case "rechazada", "negativo", "no superada" -> "no-superada";
             default -> "pendiente";
         };
     }
@@ -182,7 +191,7 @@ public class EntrevistasController {
     private void mostrarError(String mensaje, Throwable error) {
         new Alert(Alert.AlertType.ERROR,
                 mensaje + "\n\n" + error.getMessage()
-                        + "\n\nComprueba que MySQL esté arrancado y los datos de config.properties.",
+                        + "\n\nComprueba la conexión con PostgreSQL/Supabase y los datos de config.properties.",
                 ButtonType.OK).show();
     }
 
@@ -213,7 +222,7 @@ public class EntrevistasController {
         });
     }
 
-    /** Muestra el formulario con las candidaturas ya cargadas de MySQL. */
+    /** Muestra el formulario con las candidaturas ya cargadas de PostgreSQL/Supabase. */
     private void mostrarDialogoAgendar(List<Oferta> ofertas) {
         Dialog<ButtonType> dialogo = new Dialog<>();
         dialogo.initOwner(tablaEntrevistas.getScene().getWindow());
@@ -241,7 +250,7 @@ public class EntrevistasController {
         cmbTipo.setEditable(true);
         cmbTipo.getSelectionModel().selectFirst();
         ComboBox<String> cmbResultado = new ComboBox<>(FXCollections.observableArrayList(
-                "pendiente", "positivo", "negativo"));
+                "Pendiente", "Aprobada", "Rechazada"));
         cmbResultado.getSelectionModel().selectFirst();
         TextField txtNotas = new TextField();
         txtNotas.setPromptText("Opcional");
@@ -298,7 +307,7 @@ public class EntrevistasController {
 
     @FXML
     private void onNavInicio() {
-        irA("/com/example/tracker/candidaturas.fxml");
+        irA("/com/example/tracker/inicio.fxml");
     }
 
     @FXML
@@ -317,6 +326,7 @@ public class EntrevistasController {
 
     @FXML
     private void onNavEstadisticas() {
+        irA("/com/example/tracker/estadisticas.fxml");
     }
 
     @FXML
